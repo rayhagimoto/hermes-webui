@@ -3,6 +3,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Mobile workspace switching is now reachable from the Files slide-over.** The
+  workspace file panel header includes a switcher that opens the same workspace
+  picker used by the composer, so portrait mobile users can change the active
+  chat workspace after tapping the folder button.
+
 ## [v0.51.404] — 2026-06-14 — Release NQ (PWA multi-window connection-pool saturation fix, #4151)
 
 ### Fixed

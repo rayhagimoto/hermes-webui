@@ -4559,7 +4559,10 @@ function syncWorkspaceDisplays(){
   const mobileAction=$('composerMobileWorkspaceAction');
   const mobileLabel=$('composerMobileWorkspaceLabel');
   const composerDropdown=$('composerWsDropdown');
+  const panelDropdown=$('workspacePanelWsDropdown');
+  const panelAction=$('btnWorkspacePanelSwitch');
   if(!hasWorkspace && composerDropdown) composerDropdown.classList.remove('open');
+  if(!hasWorkspace && panelDropdown) panelDropdown.classList.remove('open');
   // Only show workspace label once boot has finished to prevent
   // flash of "No workspace" before the saved session finishes loading.
   if(composerLabel) composerLabel.textContent=S._bootReady?label:'';
@@ -4572,6 +4575,11 @@ function syncWorkspaceDisplays(){
   if(mobileAction){
     mobileAction.title=hasWorkspace?ws:t('no_workspace');
     mobileAction.classList.toggle('active',!!(composerDropdown&&composerDropdown.classList.contains('open')));
+  }
+  if(panelAction){
+    panelAction.title=hasWorkspace?ws:t('no_workspace');
+    panelAction.classList.toggle('active',!!(panelDropdown&&panelDropdown.classList.contains('open')));
+    panelAction.setAttribute('aria-expanded',panelDropdown&&panelDropdown.classList.contains('open')?'true':'false');
   }
 }
 
@@ -4755,21 +4763,53 @@ function toggleComposerWsDropdown(){
   }
 }
 
+function toggleWorkspacePanelDropdown(e){
+  if(e&&e.preventDefault)e.preventDefault();
+  if(e&&e.stopPropagation)e.stopPropagation();
+  const dd=$('workspacePanelWsDropdown');
+  const action=$('btnWorkspacePanelSwitch');
+  if(!dd)return;
+  const open=dd.classList.contains('open');
+  if(open){closeWsDropdown();}
+  else{
+    closeProfileDropdown();
+    if(typeof closeModelDropdown==='function') closeModelDropdown();
+    if(typeof closeReasoningDropdown==='function') closeReasoningDropdown();
+    loadWorkspaceList().then(data=>{
+      renderWorkspaceDropdownInto(dd, data.workspaces, S.session?S.session.workspace:'');
+      dd.classList.add('open');
+      if(action){
+        action.classList.add('active');
+        action.setAttribute('aria-expanded','true');
+      }
+    });
+  }
+}
+
 function closeWsDropdown(){
   const dd=$('wsDropdown');
   const composerDd=$('composerWsDropdown');
+  const panelDd=$('workspacePanelWsDropdown');
   const composerChip=$('composerWorkspaceChip');
   const mobileAction=$('composerMobileWorkspaceAction');
+  const panelAction=$('btnWorkspacePanelSwitch');
   if(dd)dd.classList.remove('open');
   if(composerDd)composerDd.classList.remove('open');
+  if(panelDd)panelDd.classList.remove('open');
   if(composerChip)composerChip.classList.remove('active');
   if(mobileAction)mobileAction.classList.remove('active');
+  if(panelAction){
+    panelAction.classList.remove('active');
+    panelAction.setAttribute('aria-expanded','false');
+  }
 }
 document.addEventListener('click',e=>{
   if(
     !e.target.closest('#composerWorkspaceChip') &&
     !e.target.closest('#composerMobileWorkspaceAction') &&
-    !e.target.closest('#composerWsDropdown')
+    !e.target.closest('#composerWsDropdown') &&
+    !e.target.closest('#btnWorkspacePanelSwitch') &&
+    !e.target.closest('#workspacePanelWsDropdown')
   ) closeWsDropdown();
 });
 window.addEventListener('resize',()=>{
