@@ -47,6 +47,7 @@ This gives you nearly **1:1 parity with Hermes CLI from a convenient web UI** wh
 
 ## Contents
 
+- [Fork deployment model](#fork-deployment-model) — private VPS runtime, Tailscale-only domain, GitHub deploys
 - [Why Hermes](#why-hermes) — what it is and how it compares
 - [Quick start](#quick-start) — clone + `bootstrap.py` / `start.sh` / `ctl.sh`
 - [Features](#features) — chat, sessions, workspace, voice, profiles, security, themes, panels, mobile
@@ -56,6 +57,104 @@ This gives you nearly **1:1 parity with Hermes CLI from a convenient web UI** wh
 - [Architecture](#architecture) — backend/frontend layout, state dir
 - [Docs](#docs) — the full documentation index
 - [Contributors](#contributors)
+
+---
+
+## Fork deployment model
+
+This repository is a personal fork of Hermes WebUI. The intended production
+shape is a private WebUI on a Contabo VPS, reachable at
+`agent.rayhagimoto.xyz` only from the owner's Tailscale network.
+
+The VPS owns the long-running process. Run Hermes WebUI under `systemd` (or the
+repo's `ctl.sh` wrapper) on the VPS, bind the app to `127.0.0.1:8787`, and put a
+local reverse proxy in front of it. The public DNS record for
+`agent.rayhagimoto.xyz` should point to the VPS Tailscale address, not the public
+VPS address. This makes the name useful inside the tailnet while leaving it
+unreachable from the public internet.
+
+Recommended network shape:
+
+```text
+browser on tailnet
+  -> agent.rayhagimoto.xyz
+  -> VPS Tailscale IP
+  -> Caddy or another local reverse proxy
+  -> 127.0.0.1:8787
+  -> Hermes WebUI
+  -> Hermes Agent
+```
+
+Keep `HERMES_WEBUI_PASSWORD` enabled even when access is Tailscale-only.
+Tailscale controls network reachability; the WebUI password controls app
+session access.
+
+### VPS service
+
+Run the WebUI as a VPS service, not as a GitHub Actions job. GitHub Actions
+should deploy code and restart the service; it should not be the runtime
+supervisor for the Python server.
+
+A typical service environment looks like:
+
+```bash
+HERMES_WEBUI_HOST=127.0.0.1
+HERMES_WEBUI_PORT=8787
+HERMES_WEBUI_PASSWORD=...
+```
+
+For a simple manual start:
+
+```bash
+cd /home/ray/git/hermes-webui
+HERMES_WEBUI_HOST=127.0.0.1 \
+HERMES_WEBUI_PORT=8787 \
+HERMES_WEBUI_PASSWORD='set-a-strong-password' \
+./ctl.sh start
+```
+
+For production, prefer a `systemd` unit that starts the same app and reads its
+environment from a protected env file on the VPS, for example
+`/etc/hermes-webui.env`.
+
+### Tailscale-only DNS
+
+In the DNS provider, set:
+
+```text
+Type: A
+Name: agent
+Value: <VPS Tailscale IPv4>
+```
+
+Do not point `agent.rayhagimoto.xyz` at the VPS public IP if the WebUI should be
+tailnet-only. Keep the firewall closed for `8787`; expose only what the local
+reverse proxy needs on the Tailscale interface.
+
+If using HTTPS with a custom domain that resolves only inside Tailscale, use a
+reverse proxy setup that can obtain certificates without public HTTP reachability
+such as DNS-01 validation, or use Tailscale's `*.ts.net` HTTPS name instead.
+
+### GitHub deployment workflow
+
+The fork can use GitHub Actions to deploy updates to the VPS. The expected
+workflow is:
+
+1. Check out the fork.
+2. Connect to the Contabo VPS, either through an SSH deploy key or a carefully
+   locked-down self-hosted runner.
+3. Update the working tree on the VPS.
+4. Write or refresh a protected service env file from GitHub Secrets, including
+   `HERMES_WEBUI_PASSWORD`.
+5. Restart `hermes-webui.service`.
+6. Health-check `http://127.0.0.1:8787/health` on the VPS.
+
+GitHub Secrets can hold deployment-time values such as `HERMES_WEBUI_PASSWORD`,
+but the running service still needs those values in its process environment.
+That means the workflow must pass the secret into `systemd` through an env file
+or drop-in before restart. Do not rely on a background process started inside a
+workflow job; when the job ends or the runner restarts, the server lifecycle is
+no longer reliable.
 
 ---
 
